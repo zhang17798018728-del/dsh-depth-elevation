@@ -189,6 +189,12 @@ host, the `live` suite inside `npm test` proves the verdict function on fixtures
 
 `docs/AUDIT.md` records a full audit (2026-10-21): 148 real transcripts replayed, 16 mutation-tested defects, harness contract decompiled. Verdict: the premise holds (the model complied 100% of the time, versus 4% under prompt-only), but the suite killed only 37.5% of mutations and there were 1 P0 performance defect and 3 P1 logic defects — all fixed, with `test/regressions.mjs` guarding them.
 
+## Changelog (v0.1.2)
+
+- **Noise isolation**: `batchText()` aggregates only human-sourced (`source.kind === 'user'`) messages; `humanText()` strips `meow-memory` preambles and `[advisor:*]` lines; `matchClause()` exempts automated `[meow-memory-reflect]` / `[meow-memory-dream]` turns.
+- **Durable latch v2**: `latchProjection` upgraded to `stateVersion: 2` (`{ injections, asked }`), latching immediately once an `assistant/message` (`data.message.content`) invokes `ask_user_question` directly or via PTC `run_code`, while allowing retry after transient pre-reply failures up to `MAX_GATE_INJECTIONS`; falls back to a process-local `Set` when `sessionProjections` is absent.
+- **Tighter `a:path` & peer range**: drive-qualified paths still gate unconditionally, while bare filenames (adding `.pptx`/`.pdf`) require `PATH_BASENAME_MIN_CHARS`; broadened `peerDependencies` to cover DSH `0.2.2-rc.x`, `schemastery 3.19+`, and `cordis 4.1+`.
+
 ## Known limitations
 
 - A human prompt is judged once per session, not per follow-up. Steps without new human input never gate.

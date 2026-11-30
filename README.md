@@ -173,6 +173,12 @@ npm run check:restart
 
 `docs/AUDIT.md` 记录了 2026-10-21 的一次全量审计：148 份真实会话回放、16 个变异体测试、harness 契约反编译。结论是插件立论成立（模型服从率 100%，prompt-only 是 4%），但测试套件变异杀伤率只有 37.5%，且存在 1 个 P0 性能缺陷与 3 个 P1 逻辑缺陷——已全部修复，`test/regressions.mjs` 就是那些修复的守卫。
 
+## 变更记录（v0.1.2）
+
+- **噪声隔离**：`batchText()` 仅聚合人类来源消息（`source.kind === 'user'`）；`humanText()` 剥离 `meow-memory` 首轮/每轮记忆注入与 `[advisor:*]` 提示行；`matchClause()` 豁免 `[meow-memory-reflect]` / `[meow-memory-dream]` 自动维护轮。
+- **耐用锁存器 v2**：`latchProjection` 升至 `stateVersion: 2`（`{ injections, asked }`），在宿主 `assistant/message`（`data.message.content`）中检测到直调或 PTC `run_code` 的 `ask_user_question` 即立即锁存；上游报错中断允许重试，累计达 `MAX_GATE_INJECTIONS` 上限后自动封顶；旧宿主或无 `sessionProjections` 环境自动降级为进程内去重。
+- **收窄 `a:path` 与依赖对齐**：盘符绝对路径无门槛命中，纯文件名（新增 `.pptx`/`.pdf`）需达到 `PATH_BASENAME_MIN_CHARS` 长度门限；`peerDependencies` 放宽至兼容 DSH `0.2.2-rc.x` / `schemastery 3.19+` / `cordis 4.1+`。
+
 ## 已知边界
 
 - 只判人类输入；同一会话不重复拦截（防重复弹窗）

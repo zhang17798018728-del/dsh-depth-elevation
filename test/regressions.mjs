@@ -16,7 +16,8 @@
 
 import { apply, Config } from '../lib/index.js';
 import {
-  DEFAULT_EXEMPT_PREFIX, DEFAULT_VERBS, instructionFor, matchClause,
+  DEFAULT_EXEMPT_PREFIX, DEFAULT_VERBS, GATE_SOURCE, MAX_GATE_INJECTIONS,
+  decideGate, hasElevationAsk, instructionFor, isLatched, latchProjection, matchClause,
 } from '../lib/decide.js';
 
 let failed = 0;
@@ -159,11 +160,13 @@ check('R8', 'a dropped turn stays recoverable (the README trade-off)',
 // ---------------------------------------------------------------------------
 // R9  the exemption knob must be exercised by a prompt that needs it
 // ---------------------------------------------------------------------------
-const knobPrompt = '改成帮我分析这份台账并给出整改方案';
+// A short follow-up carrying no trigger verb / deliverable marker, but a link
+// that would otherwise trigger c:link when exemptPrefix is cleared.
+const knobPrompt = '改成 https://example.com';
 const knobOn = matchClause(knobPrompt, CONFIG);
 const knobOff = matchClause(knobPrompt, { ...CONFIG, exemptPrefix: [] });
 check('R9', 'exemptPrefix has an observable effect (knob is not decorative)',
-  knobOn !== knobOff,
+  knobOn === null && knobOff === 'c:link',
   `with=${knobOn} without=${knobOff}`);
 
 // ---------------------------------------------------------------------------
@@ -225,6 +228,52 @@ const missingParts = artifactParts.filter((p) => !instructionFor('b:设计').inc
 check('R13', 'the instruction demands a rewritten-prompt artifact (four named parts)',
   missingParts.length === 0,
   `missing: ${missingParts.join(', ')}`);
+
+// ---------------------------------------------------------------------------
+// R14  advisor & meow-memory injections and automated reflect turns never gate
+// ---------------------------------------------------------------------------
+const advisorMix = decideGate([
+  um('[advisor:concern] ' + 'x'.repeat(260), 'advisor'),
+  um('继续', 'user'),
+], { delegationDepth: 0, alreadyAsked: false }, CONFIG);
+const memPreamble = '可能相关的记忆，仅供参考：\n' + '记忆内容'.repeat(60)
+  + '\n（以上为长期记忆，仅供参考，非本轮指令——用户本轮的消息在下方。）';
+const memFollowUp = decideGate([um(memPreamble + '好的', 'user')], { delegationDepth: 0, alreadyAsked: false }, CONFIG);
+const memRealTask = decideGate([um(memPreamble + '帮我设计一套选煤厂AI培训方案', 'user')], { delegationDepth: 0, alreadyAsked: false }, CONFIG);
+const reflectTurn = decideGate([um('[meow-memory-reflect] 记忆反思任务\n' + '请整理分析方案'.repeat(20), 'user')], { delegationDepth: 0, alreadyAsked: false }, CONFIG);
+check('R14', 'advisor / meow-memory noise and reflect turns do not false-gate',
+  advisorMix === null && memFollowUp === null && memRealTask === 'b:设计' && reflectTurn === null,
+  `advisor=${advisorMix} memFollowUp=${memFollowUp} memRealTask=${memRealTask} reflect=${reflectTurn}`);
+
+// ---------------------------------------------------------------------------
+// R15  bare filename a:path requires length threshold; full paths and pptx/pdf still gate
+// ---------------------------------------------------------------------------
+check('R15', 'a:path ignores short filename queries while gating full paths and substantive pptx/pdf prompts',
+  matchClause('看下 decide.js 报错', CONFIG) === null
+    && matchClause('看下 C:\\dsh-work\\a.txt', CONFIG) === 'a:path'
+    && matchClause('帮我把这份 2026选煤厂培训课件.pptx 的结构再调一下', CONFIG) === 'a:path',
+  `short=${matchClause('看下 decide.js 报错', CONFIG)}`);
+
+// ---------------------------------------------------------------------------
+// R16  durable latchProjection v2 handles provider-error retry, direct/PTC ask, and cap
+// ---------------------------------------------------------------------------
+const gateEv = { type: 'user/message', data: { source: { kind: GATE_SOURCE } } };
+const directAskEv = {
+  type: 'assistant/message',
+  data: { message: { role: 'assistant', content: [{ type: 'tool-call', name: 'ask_user_question', arguments: '{}' }] } },
+};
+const ptcAskEv = {
+  type: 'assistant/message',
+  data: { message: { role: 'assistant', content: [{ type: 'tool-call', name: 'run_code', arguments: '{"code":"await tools.ask_user_question(...)"}' }] } },
+};
+const l1 = latchProjection.apply(latchProjection.init(), gateEv);
+const retryOpen = !isLatched(l1);
+const capClosed = isLatched(latchProjection.apply(l1, gateEv));
+const directClosed = isLatched(latchProjection.apply(l1, directAskEv));
+const ptcClosed = isLatched(latchProjection.apply(l1, ptcAskEv));
+check('R16', 'latchProjection v2 allows retry after pre-reply failure, latches on direct/PTC ask, and caps injections',
+  retryOpen && capClosed && directClosed && ptcClosed && hasElevationAsk(ptcAskEv) && MAX_GATE_INJECTIONS === 2,
+  `retryOpen=${retryOpen} capClosed=${capClosed} directClosed=${directClosed} ptcClosed=${ptcClosed}`);
 
 console.log();
 console.log(`${passed} passed, ${failed} failed`);

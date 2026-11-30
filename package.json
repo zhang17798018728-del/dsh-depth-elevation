@@ -1,6 +1,6 @@
 {
   "name": "dsh-depth-elevation",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "type": "module",
   "description": "Enforce AGENTS.md §5 (proactive depth-elevation offer) at the harness level: gate substantive prompts and attach the elevation question before the model's first step.",
   "keywords": [
@@ -54,8 +54,8 @@
     "check:live:self": "node tools/live_probe.mjs --self-check"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-llm": "^0.2.1-rc.2",
-    "@deepseek-ai/schemastery": "^3.18.5",
-    "@deepseek-ai/cordis": "^4.0.1-rc.4"
+    "@deepseek-ai/dsh-llm": ">=0.2.1-rc.2 <0.3.0-0",
+    "@deepseek-ai/schemastery": ">=3.18.5 <4.0.0",
+    "@deepseek-ai/cordis": ">=4.0.1-rc.4 <5.0.0"
   }
 }
